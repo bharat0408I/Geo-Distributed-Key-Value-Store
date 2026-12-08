@@ -1,0 +1,125 @@
+%%%%%%% Preamble File (preamble.tex) %%%%%%%
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    filecolor=blue,
+    urlcolor=blue,
+    pdftitle={Adaptive and Resource-Guarded Key-Value Storage for the Computing Continuum},
+    pdfpagemode=FullScreen,
+    citecolor=blue
+}
+\urlstyle{same}
+
+% Section Numbering Depth & TOC Depth
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% Command Definitions
+\newcommand{\ttitle}[1]{\def\vtitle{#1}}
+\newcommand{\nname}[1]{\def\vname{#1}}
+\newcommand{\rregisternumber}[1]{\def\vregisternumber{#1}}
+\newcommand{\nnamei}[1]{\def\vnamei{#1}}
+\newcommand{\rregisternumberi}[1]{\def\vregisternumberi{#1}}
+\newcommand{\nnameii}[1]{\def\vnameii{#1}}
+\newcommand{\rregisternumberii}[1]{\def\vregisternumberii{#1}}
+\newcommand{\nnameiii}[1]{\def\vnameiii{#1}}
+\newcommand{\rregisternumberiii}[1]{\def\vregisternumberiii{#1}}
+\newcommand{\sspecialization}[1]{\def\vspecialization{#1}}
+\newcommand{\eemblem}[1]{\def\vemblem{#1}}
+\newcommand{\ddept}[1]{\def\vdept{#1}}
+\newcommand{\ccollege}[1]{\def\vcollege{#1}}
+\newcommand{\aaddresslinei}[1]{\def\vaddresslinei{#1}}
+\newcommand{\aaddresslineii}[1]{\def\vaddresslineii{#1}}
+\newcommand{\aaddresslineiii}[1]{\def\vaddresslineiii{#1}}
+\newcommand{\hhod}[1]{\def\vhod{#1}}
+\newcommand{\hhodece}[1]{\def\vhodece{#1}}
+\newcommand{\gguide}[1]{\def\vguide{#1}}
+\newcommand{\gguidecse}[1]{\def\vguidecse{#1}}
+\newcommand{\pprojectco}[1]{\def\vprojectco{#1}}
+\newcommand{\pprojectcoii}[1]{\def\vprojectcoii{#1}}
+\newcommand{\ddate}[1]{\def\vdate{#1}}
+
+% Code Listings Configuration
+\definecolor{codegreen}{rgb}{0,0.55,0}
+\definecolor{codegray}{rgb}{0.45,0.45,0.45}
+\definecolor{codepurple}{rgb}{0.55,0,0.8}
+\definecolor{backcolour}{rgb}{0.97,0.97,0.98}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\fontsize{8}{10}\selectfont\ttfamily\singlespacing,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2,
+    frame=lines
+}
+\lstset{style=mystyle}
+
+% Chapter and Section Style Customization
+\makeatletter
+\def\@makechapterhead#1{
+   \vspace*{8pt}
+   {\parindent \z@ \centering \normalfont
+   \ifnum \c@secnumdepth >\m@ne
+     \if@mainmatter
+       \fontsize{14}{17}\selectfont\bfseries\@chapapp\space\thechapter\par\nobreak
+     \fi
+   \fi
+   \interlinepenalty\@M
+   \fontsize{14}{17}\selectfont\bfseries\MakeUppercase{#1}\par\nobreak\vskip 12pt}}
+
+\def\@makeschapterhead#1{
+   \vspace*{8pt}
+   {\parindent \z@ \centering \normalfont
+   \interlinepenalty\@M
+   \fontsize{14}{17}\selectfont\bfseries\MakeUppercase{#1}\par\nobreak\vskip 12pt}}
+
+\renewcommand\section{\@startsection{section}{1}{\z@}{-2.8ex plus -0.8ex minus -.2ex}{1.8ex plus .2ex}{\fontsize{13}{16}\selectfont\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-2.5ex plus -0.8ex minus -.2ex}{1.2ex plus .2ex}{\fontsize{11.5}{14}\selectfont\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}{-2.2ex plus -0.6ex minus -.2ex}{1.0ex plus .2ex}{\normalfont\normalsize\bfseries}}
+
+\renewcommand\thesubsubsection{\thesubsection.(\@roman\c@subsubsection)}
+\renewcommand*\l@chapter[2]{%
+  \ifnum \c@tocdepth >\m@ne
+    \addpenalty{-\@highpenalty}%
+    \vskip 0.4em \@plus\p@
+    \setlength\@tempdima{1.8em}%
+    \begingroup
+      \parindent \z@ \rightskip \@pnumwidth
+      \parfillskip -\@pnumwidth
+      \leavevmode \bfseries
+      \advance\leftskip\@tempdima
+      \hskip -\leftskip
+      #1\nobreak\hfil
+      \null\hfill
+      \nobreak\hb@xt@\@pnumwidth{\hss #2%
+                                 \kern-\p@\kern\p@}\par
+      \penalty\@highpenalty
+    \endgroup
+  \fi}
+\renewcommand{\l@section}{\@dottedtocline{1}{1.8em}{2.3em}}
+\renewcommand{\l@subsection}{\@dottedtocline{2}{4.2em}{3.0em}}
+\makeatother
+
+% List Environments Configuration (Space-efficient, compact indentation)
+\setlist[enumerate]{leftmargin=2.0em, itemsep=2pt, topsep=2.5pt, parsep=0pt}
+\setlist[itemize]{leftmargin=1.8em, itemsep=2pt, topsep=2.5pt, parsep=0pt}
+
+% Unnumbered Chapter Command
+\newcommand{\achapter}[1]{\chapter*{#1}\addcontentsline{toc}{chapter}{\MakeUppercase{#1}}}
+
+% Page Style & Paragraph Typography (Matching Rafooz: zero indent, clean paragraph skip)
+\pagestyle{plain}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt plus 1.5pt minus 1pt}

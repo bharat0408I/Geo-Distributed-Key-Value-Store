@@ -1,0 +1,148 @@
+\chapter*{Appendix: Source Code Listings}
+\addcontentsline{toc}{chapter}{APPENDIX: SOURCE CODE LISTINGS}
+\label{chap:appendix}
+\renewcommand{\thelstlisting}{A.\arabic{lstlisting}}
+\setcounter{lstlisting}{0}
+
+This appendix provides the core source code listings for the proposed algorithmic extensions and benchmark suites developed in this project.
+
+\section*{A.1 Adaptive Event-Driven Burst Optimizer}
+\begin{lstlisting}[language=Python, caption={Implementation of EWMA burst detector and dynamic optimization trigger.}]
+import time, math, threading
+
+class EWMABurstDetector:
+    """Tracks request velocity using EWMA and variance bands to trigger re-optimization."""
+    def __init__(self, alpha=0.35, beta=0.15, kappa=3.2, min_burst=50.0):
+        self.alpha = alpha; self.beta = beta
+        self.kappa = kappa; self.min_burst = min_burst
+        self.avg_rate = 0.0; self.variance = 0.0
+        self.last_ts = time.time(); self.req_count = 0
+        self.lock = threading.Lock()
+
+    def record_request(self):
+        with self.lock:
+            self.req_count += 1
+            now = time.time()
+            dt = now - self.last_ts
+            if dt >= 0.05: # 50ms window
+                inst_rate = self.req_count / dt
+                diff = abs(inst_rate - self.avg_rate)
+                self.avg_rate = self.alpha * inst_rate + (1.0 - self.alpha) * self.avg_rate
+                self.variance = self.beta * (diff ** 2) + (1.0 - self.beta) * self.variance
+                self.req_count = 0; self.last_ts = now
+
+    def is_burst_detected(self):
+        with self.lock:
+            sigma = math.sqrt(max(0.0, self.variance))
+            threshold = self.avg_rate + self.kappa * sigma
+            return (self.avg_rate > self.min_burst) and (self.avg_rate > threshold)
+\end{lstlisting}
+
+\section*{A.2 Active KV Resource Guard and Isolation Sandbox}
+\begin{lstlisting}[language=Python, caption={Token-bucket rate limiter and preemptive CPU execution quota sandbox.}]
+import time, threading
+
+class ActiveKVGuard:
+    """Enforces token-bucket rate limits and CPU execution quotas for Active KV pairs."""
+    def __init__(self, max_tokens=100.0, refill_rate=50.0, cpu_quota_ms=50.0):
+        self.capacity = max_tokens; self.tokens = max_tokens
+        self.refill_rate = refill_rate; self.cpu_quota_ms = cpu_quota_ms
+        self.last_refill = time.time(); self.lock = threading.Lock()
+
+    def try_acquire(self, cost=1.0):
+        with self.lock:
+            now = time.time()
+            elapsed = now - self.last_refill
+            self.tokens = min(self.capacity, self.tokens + elapsed * self.refill_rate)
+            self.last_refill = now
+            if self.tokens >= cost:
+                self.tokens -= cost; return True
+            return False
+
+    def execute_udf(self, udf_callable, key, value):
+        if not self.try_acquire():
+            return None, "RATE_LIMIT_EXCEEDED"
+        start_cpu = time.process_time()
+        result = udf_callable(key, value)
+        cpu_spent_ms = (time.process_time() - start_cpu) * 1000.0
+        if cpu_spent_ms > self.cpu_quota_ms:
+            return result, f"QUOTA_EXCEEDED: {cpu_spent_ms:.1f}ms"
+        return result, "SUCCESS"
+\end{lstlisting}
+
+\section*{A.3 Marginal Utility Knapsack Eviction Subsystem}
+\begin{lstlisting}[language=Python, caption={Marginal utility density knapsack eviction engine.}]
+class KnapsackEvictionManager:
+    """Manages constrained edge node memory using utility density eviction."""
+    def __init__(self, capacity_bytes, high_watermark=0.90, target_watermark=0.75):
+        self.capacity = capacity_bytes
+        self.high_watermark = high_watermark * capacity_bytes
+        self.target_watermark = target_watermark * capacity_bytes
+        self.current_usage = 0; self.store = {}
+
+    def insert(self, key, value_bytes, read_freq, wan_latency_delta):
+        size = len(value_bytes)
+        if self.current_usage + size > self.high_watermark:
+            self._evict_to_target(size)
+        self.store[key] = {
+            'data': value_bytes, 'size': size,
+            'read_freq': read_freq, 'wan_delta': wan_latency_delta
+        }
+        self.current_usage += size
+
+    def _evict_to_target(self, incoming_size):
+        # Value density U_k = (r_k * delta_L) / S_k
+        items = []
+        for k, v in self.store.items():
+            density = (v['read_freq'] * v['wan_delta']) / max(1, v['size'])
+            items.append((k, density, v['size']))
+        items.sort(key=lambda x: x[1]) # Lowest utility first
+        for k, density, sz in items:
+            if self.current_usage + incoming_size <= self.target_watermark:
+                break
+            del self.store[k]; self.current_usage -= sz
+\end{lstlisting}
+
+\section*{A.4 Anti-Thrashing Hysteresis Migration Filter}
+\begin{lstlisting}[language=Python, caption={Exponential decay hysteresis migration filter.}]
+import time, math
+
+class HysteresisMigrationFilter:
+    """Suppresses ping-pong migration thrashing via exponential decay affinity friction."""
+    def __init__(self, tau_decay=60.0, migration_penalty=2.5):
+        self.tau_decay = tau_decay
+        self.penalty = migration_penalty
+        self.key_history = {} # key -> (last_node, last_timestamp, affinity_score)
+
+    def evaluate_migration(self, key, current_node, target_node, cost_benefit):
+        now = time.time()
+        if key not in self.key_history:
+            self.key_history[key] = (target_node, now, 0.0); return True
+        last_node, last_ts, score = self.key_history[key]
+        dt = now - last_ts
+        score = score * math.exp(-dt / self.tau_decay)
+        if target_node == last_node:
+            score += self.penalty
+        if cost_benefit > score:
+            self.key_history[key] = (current_node, now, score + 1.0); return True
+        return False
+\end{lstlisting}
+
+\section*{A.5 Multi-Tier SLA Placement Optimizer}
+\begin{lstlisting}[language=Python, caption={Differentiated SLA utility placement optimization routine.}]
+class SLATierPlacementOptimizer:
+    """Optimizes data placement across tiers based on differentiated SLA guarantees."""
+    def __init__(self, tiers_weights={'CRITICAL': 10.0, 'INTERACTIVE': 3.0, 'BATCH': 0.5}):
+        self.weights = tiers_weights
+
+    def optimize_key(self, key_meta, available_nodes):
+        tier = key_meta.get('tier', 'INTERACTIVE')
+        w = self.weights.get(tier, 1.0)
+        best_node, best_score = None, float('-inf')
+        for node in available_nodes:
+            # Latency reduction vs monetary operational cost
+            score = (w * (1.0 / max(0.001, node.latency))) - node.monetary_cost
+            if score > best_score and node.has_capacity(key_meta['size']):
+                best_score = score; best_node = node
+        return best_node
+\end{lstlisting}

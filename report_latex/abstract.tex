@@ -1,0 +1,21 @@
+\newpage
+\thispagestyle{empty}
+\begin{center}
+{\fontsize{13}{16}\selectfont \textbf{ABSTRACT}}\\[0.8cm]
+\end{center}
+
+\noindent
+The rapid proliferation of edge computing and geographically distributed IoT workloads has created an urgent demand for distributed storage systems that simultaneously achieve ultra-low access latency and minimal operational monetary cost. In contemporary edge-fog-cloud computing continua, traditional centralized cloud storage incurs severe wide-area network (WAN) delays and bandwidth egress penalties, while purely edge-resident stores suffer from severe memory capacity constraints and high cross-node synchronization overheads.
+
+\vspace{0.3cm}
+\noindent
+This project studies and extends \textit{SmartKV} (Elsevier FGCS 2025), a state-of-the-art key-value store optimizing a composite cost function under linearizability guarantees. Through rigorous empirical and algorithmic profiling, we identify four critical performance bottlenecks in the baseline design: (i) periodic batch optimization causes a 15--20 second reaction lag during flash-crowd bursts; (ii) unconstrained Active KV server-side computations trigger severe CPU contention, inflating co-located GET/PUT tail latencies by over 450\%; (iii) greedy placement heuristics cause edge memory capacity blocking under skewed workloads; and (iv) oscillatory access shifts produce destructive ping-pong migrations across WAN links.
+
+\vspace{0.3cm}
+\noindent
+To resolve these bottlenecks, we formulate and evaluate four architectural extensions: (1) an \textit{Adaptive Event-Driven Burst Detector} using EWMA request velocity tracking; (2) an \textit{Active KV Resource Guard} combining token-bucket rate limiting and preemptive CPU execution quotas; (3) a \textit{Marginal Utility Knapsack Eviction Policy} that dynamically reclaims edge storage; and (4) an \textit{Anti-Thrashing Hysteresis Migration Filter} with a multi-tier SLA utility manager. Comprehensive simulations show that the proposed extensions reduce flash-crowd adaptation latency by 99.25\%, curtail Active KV tail latencies by 77.4\%, decrease WAN migration churn by 91.2\%, and guarantee sub-10 ms P99 latencies for mission-critical keys.
+
+\vspace{0.6cm}
+\noindent
+\textbf{Keywords:} Computing continuum, geo-distributed key-value store, adaptive placement, active KV pairs, token-bucket rate limiting, knapsack eviction, thrashing mitigation, SLA tiers.
+\newpage

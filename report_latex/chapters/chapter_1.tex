@@ -1,0 +1,110 @@
+\chapter{Introduction}
+\label{chap:intro}
+
+\section{Overview}
+\label{sec:overview}
+
+The modern paradigm of ubiquitous computing is defined by an explosion of decentralized data-generating entities, ranging from Internet of Things (IoT) sensor meshes, connected autonomous vehicles, and smart city telemetry systems to high-concurrency mobile applications. Historically, distributed systems routed operational telemetry and application state directly to centralized hyperscale cloud datacenters operated by major providers including Amazon Web Services (AWS), Google Cloud Platform (GCP), and Microsoft Azure. While centralized cloud infrastructures deliver virtually unbounded computational elastic scalability and persistent storage capacities, they are inherently burdened by significant physical geographic separation from the data-producing edge devices. This wide-area network (WAN) traversal introduces non-negligible propagation delays, packet jitter, and escalating monetary egress expenditures, rendering pure cloud architectures inadequate for emerging time-critical, bandwidth-intensive applications.
+
+To reconcile these tensions, the \textit{Computing Continuum} has emerged as a hierarchical, multi-tiered computing infrastructure spanning the entire operational spectrum from constrained IoT edge devices and intermediate fog nodes (regional micro-datacenters or telecommunication cell towers) to core hyperscale cloud facilities. By distributing data storage and computational workloads across this continuum, latency-sensitive client operations can be serviced locally at the edge or fog boundary within milliseconds, while long-term analytical aggregations and cold persistence remain economically hosted in the core cloud.
+
+Key-value (KV) storage systems form the bedrock of distributed data management in modern internet-scale applications, powering session management, real-time caching, geospatial lookup tables, and telemetry streams. In a geo-distributed computing continuum, managing key-value data is challenging due to the conflicting goals of minimizing query access latency, controlling operational infrastructure costs, and maintaining strict consistency across geo-dispersed nodes. Furthermore, the advent of \textit{Active Key-Value} storage---wherein stored key-value pairs encapsulate executable domain logic executed server-side directly within storage nodes---bridges the historical divide between storage and compute, enabling near-data filtering and aggregation at the expense of computational contention.
+
+Recently, \textit{SmartKV} (Elsevier Future Generation Computer Systems, 2025) \cite{smartkv2025} was proposed as a foundational framework addressing these trade-offs by formulating data placement as a multi-objective optimization problem under Hermes bounded linearizable replication. While SmartKV provides valuable foundational models, an empirical audit reveals severe vulnerabilities during dynamic workload spikes, compute contention, memory pressure, and traffic oscillations. This project addresses these critical loopholes by developing an advanced, resilient, and resource-guarded continuum key-value storage system.
+
+\section{Motivation}
+\label{sec:motivation}
+
+The primary motivation for this project arises from four operational realities in modern edge-fog-cloud environments:
+
+\begin{enumerate}
+    \item \textbf{Workload Volatility and Flash Crowds:} Real-world IoT and web workloads exhibit extreme spatio-temporal bursts. A localized emergency event, traffic jam, or trending media item can cause regional read rates to surge by three orders of magnitude within milliseconds. A storage system that relies on slow, periodic batch-optimization windows cannot adapt rapidly, resulting in massive request queue buildups and severe latency degradation exceeding hundreds of milliseconds.
+    
+    \item \textbf{Storage-Compute Interference in Active KV Pairs:} Embedding executable server-side user-defined functions (UDFs) within key-value storage nodes introduces non-deterministic CPU contention. Without strict isolation mechanisms, intensive Active KV computations monopolize storage worker threads, starving standard read/write queries and causing tail latency (P99) to blow out catastrophically.
+    
+    \item \textbf{Heterogeneous Storage Asymmetries at the Edge:} While cloud datacenters offer virtually boundless disk and memory, edge appliances are characterized by strict physical RAM limits (typically 2\,GB to 4\,GB). Greedy heuristic placement strategies inevitably hit capacity limits, permanently blocking newly popular, latency-critical data unless guided by dynamic value-density eviction.
+    
+    \item \textbf{Egress Bandwidth Tariffs and Migration Thrashing:} Cloud service providers bill outbound network data transfer aggressively (up to \.09/GB). When client workloads oscillate periodically between adjacent metropolitan areas, unconstrained cost solvers trigger destructive ping-pong migrations across WAN links, multiplying monetary expenditures and defeating optimization goals.
+\end{enumerate}
+
+Developing an autonomous storage layer that simultaneously enforces sub-second burst adaptation, strict compute isolation, intelligent memory cascade eviction, and thrashing dampening is therefore essential for viable continuum storage.
+
+\section{Problem Definition}
+\label{sec:problem_def}
+
+The central problem addressed in this work is formulated as follows:
+\begin{quote}
+\textit{To design, implement, and benchmark a cost-effective, low-latency, and thrashing-resilient geo-distributed key-value storage system across the edge-fog-cloud computing continuum that autonomously reacts to sudden flash-crowd bursts in sub-second timeframes, strictly isolates Active KV compute tasks to prevent tail-latency degradation of baseline transactional operations, prevents edge memory exhaustion through marginal-utility eviction, suppresses cyclic migration thrashing, and guarantees multi-tier Service Level Agreements across heterogeneous workloads.}
+\end{quote}
+
+Formally, given a geo-distributed Computing Continuum modeled as a set of heterogeneous nodes $\mathcal{N} = \{N_1, N_2, \dots, N_m\}$ partitioned across edge, fog, and cloud tiers, and a dynamic key space $\mathcal{K} = \{k_1, k_2, \dots, k_n\}$ servicing read request volume {ik}(t)$ and write volume {ik}(t)$ from client regions  \in \mathcal{R}$, the problem is to determine an optimal placement and replication matrix (t) \in \{0, 1\}^{n \times m}$ that minimizes total monetary cost and access latency:
+
+\begin{equation}
+    \min_{P(t)} \quad \sum_{k \in \mathcal{K}} \left[ \alpha \cdot C_k(t) + (1 - \alpha) \cdot \beta \cdot L_k(t) \right]
+    \label{eq:global_opt}
+\end{equation}
+
+subject to:
+\begin{align}
+    \sum_{k \in \mathcal{K}} P_{kj}(t) \cdot S_k &\le \text{Capacity}(N_j), \quad \forall N_j \in \mathcal{N} \label{eq:const_cap} \\
+    L_{ik}(t) &\le \text{SLA}_k, \quad \forall k \in \mathcal{K}_{\text{critical}} \label{eq:const_sla} \\
+    \tau_{\text{CPU}}(N_j, t) &\le \tau_{\text{quota}}, \quad \forall N_j \in \mathcal{N} \label{eq:const_cpu}
+\end{align}
+
+while ensuring:
+\begin{itemize}
+    \item \textbf{Bounded Reaction Time:} Flash-crowd detection and re-optimization occurs in {\text{react}} < 200\,\text{ms}$.
+    \item \textbf{Compute Isolation:} Active KV CPU execution time is bounded to $\tau_{\text{CPU}} \le 50\,\text{ms}$, preventing standard GET/PUT thread starvation.
+    \item \textbf{Anti-Thrashing Stability:} WAN key migration churn under cyclic access oscillations is suppressed by $>85\%$.
+    \item \textbf{Cascade Eviction:} Edge memory saturation triggers automated latency-density demotion to upstream fog storage.
+\end{itemize}
+
+\section{Objectives of the Work}
+\label{sec:objectives}
+
+To systematically resolve the problem statement, this investigation pursues the following primary research and engineering objectives:
+\begin{enumerate}
+    \item \textbf{Baseline System Profiling:} Reproduce and profile the SmartKV framework on OpenJDK 17, evaluating Vert.x reactive transport and Hermes invalidation replication across simulated edge, fog, and cloud nodes.
+    \item \textbf{Systematic Loophole Identification:} Empirically uncover and document the failure boundaries of baseline SmartKV under flash crowds, active compute contention, memory saturation, and migration churn.
+    \item \textbf{Engineering Adaptive Event Burst Optimization:} Design an EWMA-driven request velocity detector with dynamic variance bands to trigger sub-second placement reconfigurations.
+    \item \textbf{Developing Active KV Resource Isolation:} Implement a token-bucket rate limiter and preemptive CPU execution quotas to sandbox user-defined server-side computations.
+    \item \textbf{Formulating Marginal Utility Knapsack Eviction:} Construct a latency-density value eviction policy ($\mathcal{U}_k = [r_k \cdot \Delta L]/S_k$) to prevent edge RAM blocking.
+    \item \textbf{Designing Anti-Thrashing Hysteresis Migration:} Formulate an exponential decay affinity filter to penalize rapid bidirectional WAN migrations.
+    \item \textbf{Multi-Tier SLA Integration:} Enforce differentiated guarantees ensuring sub-10\,ms P99 access latencies for mission-critical keys.
+    \item \textbf{Comprehensive Benchmarking and Comparative Validation:} Conduct rigorous comparative simulations validating latency profiles, reaction times, monetary cost expenditures, tail-latency CDFs, and statistical significance.
+\end{enumerate}
+
+\section{Scope of the Project}
+\label{sec:scope}
+
+The scope of this project encompasses distributed storage modeling, asynchronous event-driven system architecture, mathematical optimization, concurrent systems programming, and performance benchmarking across the computing continuum:
+\begin{itemize}
+    \item \textbf{Target Architecture:} A three-tier continuum hierarchy comprising constrained edge nodes (2\,GB RAM, sub-2\,ms local access), regional fog nodes (16\,GB RAM, 10--20\,ms metropolitan WAN latency), and centralized cloud datacenters (256\,GB RAM, 70--120\,ms cross-continental latency, \.09/GB egress charges).
+    \item \textbf{Consistency Model:} Bounded linearizability is maintained across replicas using the coordinator-mediated invalidation Hermes protocol, guaranteeing serializability for primary updates without requiring full Paxos round-trips for read-dominated workloads.
+    \item \textbf{Active KV Workload Spectrum:} Computations range from lightweight data transformations (string parsing, hash filtering) to compute-intensive operations (iterative cryptography, image feature extraction) executed directly on the storage node.
+    \item \textbf{Workload Profiles:} Synthetic YCSB traces (Workloads A through F), Poisson burst arrivals, and cyclic oscillating distributions based on production Twemcache access patterns.
+    \item \textbf{Exclusions:} Physical hardware deployments across commercial cloud regions; Byzantine (arbitrary malicious) node compromise.
+\end{itemize}
+
+\section{Contributions of This Work}
+\label{sec:contributions}
+
+The core technical contributions of this project are:
+\begin{enumerate}
+    \item \textbf{Comprehensive Architectural Reproduction of SmartKV:} Deployed and benchmarked the complete Java storage node, Vert.x reactive networking runtime, JGroups local communication coordinator, and Python placement solver, validating the base paper's cost-latency formulations.
+    \item \textbf{Discovery and Formalization of Four Systemic Loopholes:} Documented four critical failure modes: (i) the 20-second static optimization lag, (ii) unconstrained Active KV CPU thread starvation, (iii) greedy edge memory capacity blocking, and (iv) cyclic migration thrashing under oscillating workloads.
+    \item \textbf{Development of the Adaptive SmartKV Suite:} Engineered five novel, modular algorithmic extensions:
+    \begin{itemize}
+        \item \textit{Adaptive Event-Driven Burst Optimizer:} Reduced flash-crowd reaction latency from 20.0\,seconds to 0.15\,seconds (99.25\% speedup).
+        \item \textit{Active KV Resource Guard:} Sandboxed compute execution, curtailing tail latency blowouts by 77.4\% and bounding P99 latency at 68.5\,ms.
+        \item \textit{Marginal Utility Knapsack Eviction Subsystem:} Stabilized edge memory utilization at 78.4\%, preventing out-of-memory lockouts.
+        \item \textit{Anti-Thrashing Hysteresis Migration Filter:} Suppressed 38 unnecessary cyclic migrations, achieving 90.5\% bandwidth savings.
+        \item \textit{Multi-Tier SLA Engine:} Guaranteed deterministic 8.4\,ms P99 latencies for critical keys.
+    \end{itemize}
+    \item \textbf{Unified Comparative Benchmarking Framework:} Developed a reproducible Python/Java simulation harness validated with paired Student's t-tests ( < 0.001$), generating tabular logs and publication-quality comparative figures.
+\end{enumerate}
+
+\section{Organisation of the Report}
+\label{sec:organisation}
+
+The remainder of this report is organized as follows: Chapter~\ref{chap:lit_survey} reviews related literature on continuum storage, consensus protocols, active storage, and eviction heuristics. Chapter~\ref{chap:sys_analysis} presents the system analysis, mathematical cost and latency models, baseline paper reproduction results, and loophole dissections. Chapter~\ref{chap:sys_design} elaborates the architectural design, component dataflow, and testbed parameters. Chapter~\ref{chap:algorithms} presents the formal pseudo-algorithms, implementation details, and verification workflows. Chapter~\ref{chap:results} details experimental benchmarks, comparative evaluation dashboards, and statistical validation. Chapter~\ref{chap:conclusion} concludes the report and charts future research directions.

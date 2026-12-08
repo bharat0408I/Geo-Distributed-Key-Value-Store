@@ -1,0 +1,29 @@
+# Build & Java artifacts
+.gradle/
+SmartKV/.gradle/
+SmartKV/*/build/
+*.jar
+*.tar
+*.zip
+*.class
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Reference papers, draft/duplicate decks, temp folders, and viva cheat sheets
+Execution_Files/
+1-s2.0-S0167739X25001529-main.pdf
+SmartKV_Research_Presentation (1).pptx
+SmartKV_Minor_Project_Presentation.pptx
+DEMO_CHEAT_SHEET.md
+DEMO_CHEAT_SHEET.pdf
+SMARTKV_COMPLETE_VIVA_GUIDE.pdf
+
+# IDE & OS
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

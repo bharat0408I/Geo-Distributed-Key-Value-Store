@@ -1,0 +1,134 @@
+\chapter{System Design}
+\label{chap:sys_design}
+
+\section{Design Philosophy and High-Level Objectives}
+\label{sec:design_philosophy}
+
+The core design philosophy of our extended architecture centers on \textit{autonomous adaptability}, \textit{strict resource isolation}, and \textit{stability preservation} across the Computing Continuum. Rather than treating edge nodes merely as passive caches subservient to the cloud, our architecture establishes edge and fog nodes as self-governing entities capable of making real-time, localized placement and resource decisions.
+
+The high-level design objectives are:
+\begin{enumerate}
+    \item \textbf{Decoupled Event-Driven Reactivity:} Localized request volatility must be detected in real time ($<200\,\text{ms}$) via statistical estimators, promoting keys to the edge without waiting for periodic global epochs.
+    \item \textbf{Preemptive Compute-Storage Isolation:} Server-side computations (Active KV UDFs) must be partitioned from storage worker pools so compute contention cannot degrade standard GET/PUT tail latencies.
+    \item \textbf{Value-Density-Aware Memory Stewardship:} Edge RAM must be allocated dynamically to keys that yield the greatest marginal reduction in WAN latency per byte of storage.
+    \item \textbf{Thrashing-Resistant WAN Migration:} Cross-datacenter key transfers must be dampened under cyclic traffic fluctuations to prevent wasteful egress expenditures.
+    \item \textbf{Differentiated SLA Quality-of-Service:} Guarantees sub-10\,ms deadlines for critical operations while accommodating interactive and batch traffic.
+\end{enumerate}
+
+\section{Overall System Architecture and Dataflow}
+\label{sec:system_architecture}
+
+Figure~\ref{fig:request_pipeline} depicts the control and data plane interactions across continuum tiers. Client requests are initially intercepted by a lightweight local proxy running on the edge node:
+\begin{enumerate}
+    \item \textbf{Standard GET/PUT Requests:} Serviced locally in $\mathcal{O}(1)$ RTT if valid; otherwise forwarded to the coordinator or nearest replica via Hermes.
+    \item \textbf{Active KV Requests:} Routed to the \textit{Active KV Resource Guard}, which verifies token availability and monitors CPU execution against strict quotas.
+    \item \textbf{Request Telemetry:} Every read and write increments atomic local counters, feeding the \textit{Adaptive Event-Driven Burst Detector}.
+    \item \textbf{Eviction and Migration Signals:} Memory pressure triggers the \textit{Marginal Utility Knapsack Eviction Subsystem}, while inter-region transfers pass through the \textit{Anti-Thrashing Hysteresis Filter}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/request_pipeline_flow.png}
+\caption{End-to-end request pipeline and control dataflow across the five resilient subsystems in the Extended SmartKV architecture.}
+\label{fig:request_pipeline}
+\end{figure}
+
+\section{Detailed Modular Subsystem Design}
+\label{sec:module_design}
+
+\subsection{Adaptive Event-Driven Burst Optimizer}
+To eliminate the 20-second static optimization lag, the burst detector tracks request arrival velocity using an Exponentially Weighted Moving Average (EWMA) with dynamic variance bands:
+\begin{align}
+    \lambda_{\text{inst}}(t) &= \frac{\Delta N_{\text{req}}}{\Delta t} \label{eq:inst_rate} \\
+    \bar{\lambda}(t) &= \alpha \cdot \lambda_{\text{inst}}(t) + (1 - \alpha) \cdot \bar{\lambda}(t - \Delta t) \label{eq:ewma_mean} \\
+    \sigma^2(t) &= \beta \cdot \left( \lambda_{\text{inst}}(t) - \bar{\lambda}(t) \right)^2 + (1 - \beta) \cdot \sigma^2(t - \Delta t) \label{eq:ewma_var}
+\end{align}
+
+A burst condition is triggered when:
+\begin{equation}
+    \lambda_{\text{inst}}(t) > \bar{\lambda}(t) + \kappa \cdot \sigma(t) \quad \text{and} \quad \lambda_{\text{inst}}(t) > \Lambda_{\text{threshold}}
+    \label{eq:burst_cond}
+\end{equation}
+
+Configured with $\alpha = 0.35$, $\beta = 0.15$, and $\kappa = 3.2$, the system reliably detects genuine surges while filtering transient noise, initiating placement re-evaluations in under 150\,ms.
+
+\subsection{Active KV Resource Guard and Isolation Sandbox}
+To prevent server-side computations from monopolizing worker threads, the Active KV Guard combines token-bucket rate limiting with preemptive execution timers:
+\begin{enumerate}
+    \item \textbf{Token-Bucket Rate Limiter:} Enforces a capacity $B_{\text{max}} = 100$ tokens refilled at rate $\rho = 50\,\text{tokens/sec}$. If tokens are available, the computation proceeds; otherwise, requests are shed or deferred.
+    \item \textbf{Preemptive CPU Quota Enforcement:} A background watchdog thread monitors CPU time consumed by the UDF:
+    \begin{equation}
+        \tau_{\text{spent}} = t_{\text{end}}^{\text{CPU}} - t_{\text{start}}^{\text{CPU}} \le \tau_{\text{quota}} = 50\,\text{ms}
+    \end{equation}
+    If a UDF exceeds 50\,ms, it is halted or demoted, protecting GET/PUT worker threads from starvation.
+\end{enumerate}
+
+\subsection{Marginal Utility Knapsack Eviction Subsystem}
+To resolve edge memory blocking, this subsystem models eviction as a knapsack problem ordered by latency-density utility:
+\begin{equation}
+    \mathcal{U}_k = \frac{r_k \cdot (L_{\text{remote}} - L_{\text{local}})}{S_k} = \frac{r_k \cdot \Delta L_k}{S_k}
+    \label{eq:knapsack_utility}
+\end{equation}
+
+When edge memory breaches the 90\% high watermark, entries with the lowest $\mathcal{U}_k$ (cold or bulky keys) are systematically evicted to fog storage until utilization drops below the 75\% low watermark, keeping edge RAM accessible for high-frequency keys.
+
+\subsection{Anti-Thrashing Hysteresis Migration Filter}
+To suppress ping-pong migrations across WAN links under oscillating regional demand, this filter penalizes rapid directional flips using exponential decay scoring:
+\begin{equation}
+    \mathcal{H}_k(t) = \mathcal{H}_k(t_{\text{prev}}) \cdot \exp\left( - \frac{t - t_{\text{prev}}}{\tau_{\text{decay}}} \right) + \Delta \mathcal{H}_{\text{flip}}
+    \label{eq:hysteresis_score}
+\end{equation}
+
+A migration from node $N_A$ to $N_B$ is authorized only when the projected net monetary gain $\Delta C_{\text{benefit}}$ satisfies:
+\begin{equation}
+    \Delta C_{\text{benefit}} > \mathcal{H}_k(t) \cdot C_{\text{transfer}}(S_k)
+\end{equation}
+Setting $\tau_{\text{decay}} = 60\,\text{s}$ suppresses transient oscillations while allowing persistent traffic shifts to migrate smoothly.
+
+\subsection{Multi-Tier SLA Utility Manager}
+To provide differentiated quality-of-service, this module classifies keys into three priority tiers:
+\begin{itemize}
+    \item \textbf{Tier 1: Mission-Critical ($W_{\text{crit}} = 10.0$):} Autonomous safety and telemetry. Target: P99 latency $\le 10\,\text{ms}$; forced edge allocation.
+    \item \textbf{Tier 2: Interactive ($W_{\text{inter}} = 3.0$):} Web sessions and real-time lookups. Target: P99 latency $\le 40\,\text{ms}$; fog placement.
+    \item \textbf{Tier 3: Batch ($W_{\text{batch}} = 0.5$):} Historical telemetry and cold persistence. Hosted economically in cloud storage (85\,ms).
+\end{itemize}
+
+\section{Simulation Parameters and Continuum Configurations}
+\label{sec:sim_parameters}
+
+Figure~\ref{fig:chameleon_topology} illustrates the simulated multi-tier continuum testbed topology based on Chameleon Cloud \cite{chameleon2020}. Table~\ref{tab:node_specs} summarizes the corresponding physical node parameters and economic tariffs across the continuum tiers.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/chameleon_testbed_topology.png}
+\caption{Chameleon Cloud multi-tier continuum testbed topology and inter-region network interconnects (mirroring the base SmartKV experimental setup).}
+\label{fig:chameleon_topology}
+\end{figure}
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Continuum node configurations and economic tariffs.}
+\label{tab:node_specs}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{p{4.2cm} p{3.2cm} p{3.2cm} p{3.4cm}}
+\toprule
+\textbf{Parameter} & \textbf{Edge Tier} & \textbf{Fog Tier} & \textbf{Cloud Tier} \\
+\midrule
+\textbf{Node Count} & 4 Nodes & 2 Nodes & 1 Cluster (Master + Replicas) \\
+\textbf{RAM Capacity per Node} & 2\,GB & 16\,GB & 256\,GB (Unconstrained) \\
+\textbf{CPU Cores} & 2 Cores @ 2.0\,GHz & 8 Cores @ 3.0\,GHz & 64 vCPUs @ 3.4\,GHz \\
+\textbf{Internal Processing Delay} & 0.4\,ms & 0.8\,ms & 1.2\,ms \\
+\textbf{Network RTT to Client} & $1.5\,\text{ms} \pm 0.3\,\text{ms}$ & $14.0\,\text{ms} \pm 1.2\,\text{ms}$ & $82.0\,\text{ms} \pm 6.5\,\text{ms}$ \\
+\textbf{Storage Cost Tariff ($c^s$)} & \$0.00005 / MB$\cdot$hr & \$0.00003 / MB$\cdot$hr & \$0.00002 / MB$\cdot$hr \\
+\textbf{Compute Cost Tariff ($c^x$)} & \$0.00001 / sec & \$0.00002 / sec & \$0.00004 / sec \\
+\textbf{Bandwidth Egress Tariff ($c^{bw}$)} & \$0.00 / GB & \$0.01 / GB & \$0.09 / GB \\
+\textbf{Replication Protocol} & Hermes Follower & Hermes Coord / Follower & Hermes Backup Persistence \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Architectural Design Assumptions}
+\label{sec:design_assumptions}
+
+The system design relies on three realistic assumptions: (1) \textbf{Bounded Clock Drift:} Nodes synchronize via NTP/PTP ($\pm 2\,\text{ms}$); (2) \textbf{Fail-Stop Model:} Nodes operate under crash-stop failure semantics with TLS channels; (3) \textbf{Atomic Metrics:} Request counters are updated in non-blocking atomic registers with $<0.5\%$ CPU overhead.

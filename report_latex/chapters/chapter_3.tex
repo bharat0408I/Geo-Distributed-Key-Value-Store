@@ -1,0 +1,179 @@
+\chapter{System Analysis and Proposed Architectural Framework}
+\label{chap:sys_analysis}
+
+\section{The Base Paper: SmartKV}
+\label{sec:base_paper}
+
+The conceptual bedrock of this investigation is grounded in \textit{SmartKV}, a pioneering decentralized key-value storage engine engineered for edge-cloud continuum environments, published in Elsevier Future Generation Computer Systems (FGCS 2025) \cite{smartkv2025}. SmartKV addresses the challenge of harmonizing two conflicting operational goals: minimizing query access latency for geographically dispersed clients while containing monetary infrastructure expenditures.
+
+Conventional storage systems either centralize all data in hyperscale clouds (incurring high WAN latencies and egress tariffs) or indiscriminately replicate keys across edge nodes (exceeding memory capacity limits). SmartKV models data placement as a combinatorial optimization problem, evaluating access frequencies, update rates, object sizes, and network tariffs to calculate replica allocations under Hermes bounded linearizability.
+
+Figure~\ref{fig:smartkv_arch} illustrates the hierarchical 3-tier continuum infrastructure modeled in SmartKV, spanning edge devices, fog nodes, and cloud datacenters. Furthermore, Figure~\ref{fig:base_workloads_convergence} illustrates the empirical performance profiles reported in the base paper across various synthetic workloads (Per-client, Regional, Global) and production traces (X/Twemcache), alongside its convergence behavior over observation epochs.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/smartkv_arch.png}
+    \caption{Hierarchical architecture of the Computing Continuum across Edge, Fog, and Cloud tiers.}
+    \label{fig:smartkv_arch}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/base_eval_workloads_convergence.png}
+    \caption{Empirical evaluation of baseline SmartKV as reported in \cite{smartkv2025}: (top) Average round-trip time and total cost across synthetic YCSB and real-world X workloads under eventual and strong consistency; (bottom) Convergence of average RTT and cumulative monetary cost over time.}
+    \label{fig:base_workloads_convergence}
+\end{figure}
+
+\section{System Model and Continuum Hierarchy}
+\label{sec:system_model}
+
+SmartKV models the Computing Continuum as a three-tier hierarchy:
+\begin{enumerate}
+    \item \textbf{Edge Tier ($\mathcal{N}_{\text{edge}}$):} Micro-datacenters deployed in proximity to client endpoints. Offers sub-2\,ms latencies and zero egress tariffs, but constrained by limited RAM (e.g., 2\,GB per node).
+    \item \textbf{Fog Tier ($\mathcal{N}_{\text{fog}}$):} Regional aggregation nodes (e.g., telco central offices). Provides balanced memory (16\,GB) and moderate latency (10--20\,ms).
+    \item \textbf{Cloud Tier ($\mathcal{N}_{\text{cloud}}$):} Hyperscale cloud datacenters with unbounded storage capacity, but burdened by 80--100\,ms WAN delays and \$0.09/GB egress fees.
+\end{enumerate}
+
+\section{Mathematical Formulation of Cost and Latency Models}
+\label{sec:math_formulation}
+
+Let $\mathcal{N} = \{N_1, N_2, \dots, N_m\}$ denote continuum nodes, $\mathcal{R}$ denote client request regions, and $\mathcal{K} = \{k_1, k_2, \dots, k_n\}$ denote keys. Binary variable $P_{kj} \in \{0, 1\}$ indicates whether key $k$ is replicated on node $N_j$.
+
+\subsection{Monetary Cost Model}
+The total monetary cost $C_k$ incurred by key $k$ per observation epoch is the sum of storage cost $C_k^s$, compute cost $C_k^x$, and bandwidth egress cost $C_k^{bw}$:
+\begin{equation}
+    C_k = C_k^s + C_k^x + C_k^{bw}
+    \label{eq:total_cost}
+\end{equation}
+
+\begin{enumerate}[label=(\roman*)]
+    \item \textbf{Storage Cost ($C_k^s$):} Incurred by maintaining replicas across nodes:
+    \begin{equation}
+        C_k^s = \sum_{j \in \mathcal{N}} P_{kj} \cdot S_k \cdot c_j^s
+        \label{eq:storage_cost}
+    \end{equation}
+    where $S_k$ is the object size in MB and $c_j^s$ is node $N_j$'s storage tariff in $\$ /(\text{MB} \cdot \text{hr})$.
+    
+    \item \textbf{Compute Execution Cost ($C_k^x$):} Incurred by executing Active KV operations:
+    \begin{equation}
+        C_k^x = \sum_{j \in \mathcal{N}} P_{kj} \cdot X_{kj} \cdot t_{kj}^x \cdot c_j^x
+        \label{eq:compute_cost}
+    \end{equation}
+    where $X_{kj}$ is the execution frequency, $t_{kj}^x$ is execution duration, and $c_j^x$ is the compute billing tariff.
+    
+    \item \textbf{Bandwidth Egress Cost ($C_k^{bw}$):} Charged when data is transferred across WAN boundaries:
+    \begin{equation}
+        C_k^{bw} = \sum_{i \in \mathcal{R}} \sum_{j \in \mathcal{N}} r_{ik} \cdot P_{kj} \cdot S_k \cdot c_{ij}^{bw} + \sum_{l \in R_k} w_{ik} \cdot S_k \cdot c_{\text{coord}, l}^{bw}
+        \label{eq:bandwidth_cost}
+    \end{equation}
+    where $r_{ik}$ is read volume, $w_{ik}$ is write volume, $c_{ij}^{bw}$ is network egress tariff, and $R_k$ is the replica set.
+\end{enumerate}
+
+\subsection{Latency Model}
+The average access latency $L_k$ experienced by clients querying key $k$ is the weighted mean of read and write latencies:
+\begin{equation}
+    L_k = \frac{\sum_{i \in \mathcal{R}} \left( r_{ik} \cdot L_{ik}^{read} + w_{ik} \cdot L_{ik}^{write} \right)}{\sum_{i \in \mathcal{R}} (r_{ik} + w_{ik})}
+    \label{eq:latency_model}
+\end{equation}
+
+Under Hermes replication, reads are serviced by the nearest active replica:
+\begin{equation}
+    L_{ik}^{read} = \min_{j \in \mathcal{N}, P_{kj} = 1} \left( \delta_{ij} + \tau_j^{read} \right)
+\end{equation}
+where $\delta_{ij}$ is network delay and $\tau_j^{read}$ is node processing delay. Writes contact the coordinator $N_{\text{coord}}(k)$ and invalidate outstanding replicas:
+\begin{equation}
+    L_{ik}^{write} = \delta_{i, \text{coord}} + \max_{l \in R_k} \delta_{\text{coord}, l} + \tau^{write}
+\end{equation}
+
+\subsection{Multi-Objective Placement Formulation}
+SmartKV optimizes a weighted scalar objective function balancing cost and latency:
+\begin{equation}
+    \min_{P} \quad \Phi(P) = \alpha \sum_{k \in \mathcal{K}} C_k + (1 - \alpha) \sum_{k \in \mathcal{K}} \beta \cdot L_k
+    \label{eq:placement_obj}
+\end{equation}
+subject to node capacity bounds: $\sum_{k \in \mathcal{K}} P_{kj} \cdot S_k \le \text{Capacity}(N_j), \; \forall N_j \in \mathcal{N}$.
+
+\section{Consistency Protocol: Hermes Bounded Linearizability}
+\label{sec:hermes_analysis}
+
+SmartKV implements the Hermes protocol \cite{hermes2020} to achieve bounded linearizability without multi-round-trip Paxos consensus penalties. Hermes assigns each key a coordinator node while follower replicas maintain local states (\texttt{VALID}, \texttt{INVALID}, \texttt{TRANSITION}). Local reads execute in $\mathcal{O}(1)$ RTT when the replica is \texttt{VALID}. Writes follow a two-phase protocol: (1) update sent to coordinator; (2) coordinator broadcasts \texttt{INV} to followers; (3) followers reply with \texttt{INV-ACK}; (4) coordinator commits and asynchronously broadcasts \texttt{VAL} with new data.
+
+\section{Systematic Failure Analysis and Loopholes in Base SmartKV}
+\label{sec:loopholes}
+
+Our profiling of baseline SmartKV uncovered four critical performance bottlenecks:
+
+\subsection{Loophole 1: Acute Flash Crowd Blindness (Static Optimization Lag)}
+SmartKV evaluates placement decisions in batch epochs of 20 to 30 seconds. When a key experiences a localized flash crowd (e.g., surging from 10 to $1{,}000\,\text{req/s}$ within 100\,ms), the system remains oblivious until the next epoch timer expires. During this 20-second lag, client requests continue traversing WAN links to the cloud, inflating query latencies to $>300$\,ms and overwhelming edge request buffers.
+
+\subsection{Loophole 2: Active KV CPU Resource Monopolization}
+SmartKV allows user-defined active functions (UDFs) to execute directly within the storage node's primary worker thread pool without execution quotas. As shown in Figure~\ref{fig:base_scalability_concurrency}(bottom-left), under high write concurrency, explicit locking causes response times to blow out to $303.4\,\text{seconds}$. Compute-heavy active KV operations monopolize CPU cycles, starving standard GET/PUT operations and causing catastrophic tail latency degradation.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/base_eval_scalability_concurrency.png}
+    \caption{Baseline SmartKV scalability and concurrency profiles as reported in \cite{smartkv2025}: (top) Placement optimization time scaling for 1 versus 120 optimizers across 10 to $100{,}000$ keys; (bottom-left) Catastrophic RTT blowout reaching 303.4~s under concurrent updates; (bottom-right) Sub-60~ms stable latency achieved via server-side Active KV execution.}
+    \label{fig:base_scalability_concurrency}
+\end{figure}
+
+\subsection{Loophole 3: Edge Memory Capacity Blocking in Greedy Knapsack}
+SmartKV's placement heuristic uses a greedy allocation strategy that fills edge node memory sequentially. Once edge RAM reaches 100\% capacity (e.g., 2\,GB), the node permanently rejects new keys. If newly popular, latency-sensitive keys emerge, they cannot be admitted because baseline SmartKV lacks dynamic, value-density cache eviction.
+
+\subsection{Loophole 4: Workload Thrashing and Destructive Ping-Pong Migrations}
+When client access patterns oscillate periodically between adjacent metropolitan areas, the baseline static solver greedily shifts key replicas back and forth across WAN links in alternating epochs. This ping-pong thrashing incurs severe WAN egress bandwidth charges (\$0.09/GB) without delivering sustained latency reductions.
+
+\section{Worked Numerical Example}
+\label{sec:worked_example}
+
+Consider key $k_1$ ($S = 2\,\text{MB}$, $r_1 = 10{,}000\,\text{reads/hr}$, $w_1 = 100\,\text{writes/hr}$). 
+\begin{itemize}
+    \item \textbf{Edge Placement:} $c^s = \$0.00005/(\text{MB}\cdot\text{hr})$, $c^{bw} = \$0.00/\text{GB}$, $\delta = 2\,\text{ms}$. Total Cost $C = \$0.00010/\text{hr}$, Latency $L = 2.0\,\text{ms}$.
+    \item \textbf{Cloud Placement:} $c^s = \$0.00002/(\text{MB}\cdot\text{hr})$, $c^{bw} = \$0.09/\text{GB}$, $\delta = 85\,\text{ms}$. Egress data $= 10{,}000 \times 2\,\text{MB} = 20\,\text{GB}$. Bandwidth cost $= 20 \times 0.09 = \$1.80/\text{hr}$. Total Cost $C = \$1.80004/\text{hr}$, Latency $L = 85.0\,\text{ms}$.
+\end{itemize}
+Edge placement achieves an \textbf{18,000$\times$ cost reduction} and \textbf{42.5$\times$ latency reduction}, highlighting the necessity of intelligent continuum data placement.
+
+\section{Overview of the Proposed System Architecture}
+\label{sec:proposed_overview}
+
+To eliminate baseline vulnerabilities, our proposed architecture integrates four autonomous control components into the continuum storage pipeline, as shown in Figure~\ref{fig:extended_pipeline}:
+\begin{enumerate}
+    \item \textbf{Adaptive Event-Driven Burst Detector:} Uses EWMA velocity tracking to trigger re-optimization within 150~ms during traffic bursts.
+    \item \textbf{Active KV Resource Guard:} Sandboxes server-side compute using token-bucket rate limiting and a 50~ms CPU execution quota.
+    \item \textbf{Marginal Utility Knapsack Eviction:} Monitors latency-density value ($\mathcal{U}_k = [r_k \cdot \Delta L] / S_k$), demoting cold keys to prevent edge RAM blocking.
+    \item \textbf{Anti-Thrashing Hysteresis Migration Filter:} Applies exponential decay friction ($\tau_{\text{decay}} = 60\,\text{s}$) to suppress ping-pong migrations.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figures/smartkv_extended_pipeline.png}
+    \caption{Architecture of the extended resilient key-value storage system.}
+    \label{fig:extended_pipeline}
+\end{figure}
+
+\section{System Requirements}
+\label{sec:requirements}
+
+\subsection{Functional Requirements}
+\begin{enumerate}
+    \item \textbf{FR1 (Sub-Second Burst Reactivity):} The system shall detect request surges exceeding dynamic variance thresholds and trigger localized placement within $200\,\text{ms}$.
+    \item \textbf{FR2 (Compute Sandboxing):} The system shall enforce token-bucket admission control and preemptive CPU execution quotas on all Active KV user-defined functions.
+    \item \textbf{FR3 (Dynamic Memory Eviction):} Under edge memory saturation ($>90\%$), the system shall identify and cascade the lowest marginal utility keys to fog storage until memory drops below $75\%$.
+    \item \textbf{FR4 (Thrashing Suppression):} The system shall penalize bidirectional WAN transfers using exponential decay history friction, suppressing short-term oscillations.
+    \item \textbf{FR5 (Tiered SLA Guarantees):} The system shall provide differentiated QoS weighting ensuring sub-10\,ms P99 latency for mission-critical keys.
+\end{enumerate}
+
+\subsection{Non-Functional Requirements}
+\begin{enumerate}
+    \item \textbf{NFR1 (Consistency):} Linearizable consistency shall be maintained for all write operations via the Hermes protocol.
+    \item \textbf{NFR2 (Throughput):} Each storage node shall sustain $>10{,}000\,\text{ops/s}$ under concurrent read workloads.
+    \item \textbf{NFR3 (Reproducibility):} The system shall be verifiable on standard OpenJDK 17 and Python 3.10+ environments without proprietary cloud dependencies.
+\end{enumerate}
+
+\subsection{Hardware and Software Specifications}
+\begin{itemize}
+    \item \textbf{Software Stack:} Java 17 LTS, Eclipse Vert.x 4.5, Netty 4.1, JGroups 5.3, Python 3.10+, NumPy, SciPy, and Matplotlib.
+    \item \textbf{Simulated Continuum Hardware:} Edge Nodes (2 Cores, 2\,GB RAM), Regional Fog Nodes (8 Cores, 16\,GB RAM), and Centralized Cloud Nodes (64 vCPUs, 256\,GB RAM).
+    \item \textbf{Synthetic Workload Harness:} YCSB generator producing Zipfian ($\theta = 0.99$), uniform, and Poisson flash-crowd access traces with configurable read-write ratios.
+    \item \textbf{Inter-Tier Network Emulation:} NetEm-driven traffic shaper introducing controlled latency matrices ($2\,\text{ms}$ edge, $15\,\text{ms}$ fog, $85\,\text{ms}$ cloud) with $2.5\%$ normal-distributed packet jitter.
+    \item \textbf{JVM and Memory Pool Configuration:} OpenJDK 17 with Z Garbage Collector (ZGC) configured for sub-millisecond maximum pause times and off-heap direct buffer allocation via Netty.
+\end{itemize}

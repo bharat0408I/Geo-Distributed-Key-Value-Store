@@ -1,0 +1,127 @@
+\chapter{Literature Survey}
+\label{chap:lit_survey}
+
+\section{The Computing Continuum: From Cloud to Fog and Edge}
+\label{sec:lit_continuum}
+
+The paradigm of cloud computing revolutionized enterprise IT infrastructure by consolidating compute, storage, and networking into hyper-elastic hyperscale datacenters \cite{shi2016}. Centralized architectures enabled economies of scale, simplified administrative management, and facilitated seamless vertical and horizontal resource elasticity. However, the physical geographic separation of centralized datacenters from the edge periphery---where autonomous sensor meshes, vehicular telemetry, and interactive mobile applications originate---exposes fundamental latency and bandwidth bottlenecks. For time-sensitive domains such as augmented reality, autonomous transportation, industrial robotics, and closed-loop process control, the multi-hop transmission delay across wide-area networks (WANs), typically ranging from 50\,ms to 150\,ms, violates strict real-time deadlines \cite{satyanarayanan2017}.
+
+To bridge this operational divide, Bonomi et al. introduced \textit{Fog Computing} \cite{bonomi2012}, proposing an intermediate layer of regional micro-datacenters, cellular base stations, and edge gateways deployed between mobile endpoints and core cloud infrastructures. Subsequent research generalized this concept into the \textit{Computing Continuum} \cite{continuum2021}, which formalizes computing resources along an uninterrupted spectrum from constrained IoT microcontrollers and edge gateways to regional fog clusters and hyperscale cloud datacenters. Managing distributed state across this continuum requires balancing storage capacities, computation costs, and network link bandwidths across heterogeneous physical environments.
+
+\section{Distributed Key-Value Storage Architectures}
+\label{sec:lit_kv_stores}
+
+Key-value (KV) stores serve as foundational building blocks for modern distributed applications, providing low-latency access via simple GET, PUT, and DELETE primitives. Amazon's Dynamo \cite{dynamo2007} pioneered partitioned, highly available key-value storage utilizing consistent hashing for node membership, sloppy quorums for fault tolerance, and vector clocks to manage concurrent updates under eventual consistency. Apache Cassandra \cite{cassandra2010} adopted Dynamo's distributed ring architecture combined with Google Bigtable's Log-Structured Merge-tree (LSM) storage layout, offering tunable consistency levels across multiple datacenters.
+
+Google's Spanner \cite{spanner2013} demonstrated that externally consistent (linearizable), globally distributed transactions could be achieved at scale using atomic clocks and GPS receivers (TrueTime API) driving Multi-Paxos consensus. CockroachDB \cite{cockroachdb2020} implemented an open-source variant of Spanner's architecture using the Raft consensus protocol, providing serializable ACID transactions across multi-region deployments. Similarly, etcd \cite{etcd2020} provides a strongly consistent distributed key-value store using Raft, primarily serving as the distributed configuration registry for container orchestration in Kubernetes.
+
+At the single-node layer, Redis \cite{redis2020} provides in-memory dictionary storage achieving sub-millisecond latencies through single-threaded event-loop execution, while RocksDB \cite{rocksdb2020} provides high-performance persistent key-value storage optimized for fast flash SSDs. However, none of these systems natively optimize data placement across the heterogeneous monetary and latency tiers characteristic of the Computing Continuum.
+
+\section{Consensus and Consistency Protocols in Geo-Distributed Systems}
+\label{sec:lit_consensus}
+
+Maintaining strong consistency across geographically dispersed nodes without incurring prohibitive latency penalties represents a classic challenge in distributed systems. Classical consensus algorithms such as Multi-Paxos \cite{paxos1998} and Raft \cite{raft2014} require at least one round-trip time (RTT) to a majority quorum of replicas to commit every write operation. When replicas are separated by inter-continental WAN links (e.g., North America, Europe, Asia-Pacific), quorum round trips introduce write latencies of 100\,ms to 300\,ms, severely limiting transaction throughput.
+
+To overcome quorum penalties, Katsarakis et al. formulated the \textit{Hermes} replication protocol \cite{hermes2020}. Hermes achieves bounded linearizability \cite{linearizability1990} with single-hop, local reads ($\mathcal{O}(1)$ RTT) and non-blocking, two-phase invalidation writes. Each key is assigned a designated coordinator node. Replicas maintain local validity flags (\texttt{VALID}, \texttt{INVALID}, \texttt{TRANSITION}). Read requests serviced by local replicas return immediately without inter-node coordination when the key is \texttt{VALID}. During write operations, the coordinator issues an invalidation (\texttt{INV}) message to all follower replicas, waits for their acknowledgments (\texttt{INV-ACK}), commits the value locally, and asynchronously broadcasts a validation (\texttt{VAL}) message carrying the new payload. SmartKV \cite{smartkv2025} adopted Hermes as its replication backbone, exploiting high read-to-write ratios to achieve near-zero read latencies in edge nodes.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/hermes_protocol_flow.png}
+\caption{Message sequence and state flow of the Hermes bounded linearizable replication protocol, illustrating local $\mathcal{O}(1)$ RTT reads versus coordinator-mediated two-phase invalidation writes.}
+\label{fig:hermes_flow}
+\end{figure}
+
+\section{Active Key-Value and Near-Data Computing}
+\label{sec:lit_active_kv}
+
+The conventional distributed storage paradigm maintains a strict dichotomy between data storage nodes and computational application servers. As dataset sizes have grown, moving voluminous raw data over bandwidth-constrained networks to compute clusters has become an acute bottleneck. Near-Data Processing (NDP) and Active Storage architectures address this by pushing domain-specific computation directly into the storage nodes \cite{activekv2018}.
+
+Istv\'an et al. introduced \textit{Caribou} \cite{activekv2018}, an intelligent distributed storage engine that executes user-defined data-filtering offloads on specialized hardware engines. In-network compute models such as IncBricks \cite{volos2017} explored embedding key-value processing directly inside programmable network switches. The modern Serverless paradigm \cite{serverless2019} has further accelerated this convergence, enabling stateless functions to trigger event-driven operations directly on object and key-value stores. SmartKV introduced \textit{Active KV pairs}, enabling storage nodes to execute user-defined aggregation functions (e.g., transforming temperature streams or compressing image blobs) prior to returning results to clients. However, executing arbitrary computation inside storage worker threads without strict execution sandboxing threatens system stability.
+
+\section{Workload Placement and Multi-Dimensional Optimization}
+\label{sec:lit_placement}
+
+Determining the optimal placement of data objects across heterogeneous nodes represents a classical NP-hard combinatorial problem, closely related to the Multidimensional Knapsack Problem (MKP) and the Facility Location Problem. In the computing continuum, the objective function must balance multiple conflicting physical and economic dimensions:
+\begin{itemize}
+    \item \textbf{Storage Rental Cost:} Hosting data in cloud cold storage is inexpensive per gigabyte, whereas edge memory represents an ultra-scarce, high-cost commodity.
+    \item \textbf{Computational Execution Cost:} Edge and fog compute cycles are constrained, whereas cloud compute is elastically billed per millisecond.
+    \item \textbf{Network Bandwidth and Egress Tariffs:} Cloud providers impose steep financial penalties on outbound data egress (up to \.09 per gigabyte in AWS/GCP) \cite{aws_pricing, gcp_pricing}, while edge-to-edge local communication incurs near-zero monetary cost.
+    \item \textbf{End-to-End Latency Guarantees:} Physical propagation delay governed by distance sets a hard physical lower bound on cross-tier access speeds.
+\end{itemize}
+
+SmartKV \cite{smartkv2025} formalizes this trade-off through a consolidated cost function  = C_k^s + C_k^x + C_k^{bw}$ coupled with an access latency metric $. By executing a periodic solver, SmartKV selects placement configurations that minimize total system cost while satisfying latency constraints. Nevertheless, as analyzed in subsequent sections, the optimization model operates under the fragile premise that workload characteristics remain static across the chosen optimization epoch.
+
+\section{Dynamic Workload Tracking and Flash Crowd Burst Detection}
+\label{sec:lit_bursts}
+
+Internet and edge workloads exhibit intense, non-stationary temporal dynamics \cite{ycsb2010}. In real-world deployments, traffic profiles are characterized by unpredictable `flash crowds''---rapid, orders-of-magnitude surges in request frequency directed at a small subset of popular keys within milliseconds (e.g., emergency alerts, traffic incident telemetry, viral social events).
+
+Classical distributed systems utilize fixed-window periodic profiling (e.g., aggregating access statistics every 10, 20, or 60 seconds) to update placement decisions. However, periodic batch windows suffer from a fundamental trade-off: small windows incur prohibitive optimization compute overhead, whereas large windows introduce severe adaptation lag during which queries suffer multi-hop WAN traversal and queue congestion. Statistical velocity tracking using Exponentially Weighted Moving Averages (EWMA) with dynamic variance thresholds provides a lightweight mechanism to identify genuine bursts in real time while filtering stochastic noise.
+
+\section{Caching, Eviction, and Thrashing Mitigation in Edge Systems}
+\label{sec:lit_caching}
+
+Caching is ubiquitous in computer systems, from CPU hardware caches to distributed content delivery networks (CDNs). Classical eviction policies such as Least Recently Used (LRU) and Least Frequently Used (LFU) exploit temporal and frequency locality. Advanced adaptive policies such as Adaptive Replacement Cache (ARC) \cite{arc2003} dynamically tune the balance between recency and frequency histories. TinyLFU \cite{tinylfu2017} introduced frequency estimation via Count-Min sketches to maintain compact admission filters for in-memory caches.
+
+In the Computing Continuum, conventional caching heuristics are insufficient because they assume homogeneous eviction costs (e.g., cache hits vs. cache misses). In edge-fog-cloud hierarchies, eviction costs are fundamentally heterogeneous: evicting a key from an edge node to cloud storage incurs variable wide-area latency penalties and cloud egress bandwidth tariffs depending on the key's size, read frequency, and client locality. Furthermore, cyclic access shifts across regions can induce cache thrashing---rapid bidirectional key migrations across WAN links that multiply network transfer costs.
+
+\section{Comparative Summary of Related Work}
+\label{sec:lit_summary}
+
+Table~\ref{tab:lit_comparison} summarizes the architectural characteristics of prominent distributed key-value storage systems alongside baseline SmartKV and the proposed extended architecture.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Architectural comparison of distributed key-value storage systems across the Computing Continuum.}
+\label{tab:lit_comparison}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{p{2.8cm} p{2.2cm} p{2.6cm} p{2.2cm} p{2.4cm} p{2.4cm}}
+\toprule
+\textbf{System} & \textbf{Continuum Aware} & \textbf{Consistency Model} & \textbf{Active KV Compute} & \textbf{Compute Isolation} & \textbf{Thrashing Protection} \\
+\midrule
+\textbf{Amazon Dynamo} \cite{dynamo2007} & No (Cloud only) & Eventual Consistency & No & N/A & N/A \\
+\textbf{Apache Cassandra} \cite{cassandra2010} & No (Multi-DC) & Tunable Quorum & No & N/A & N/A \\
+\textbf{Google Spanner} \cite{spanner2013} & No (Cloud WAN) & Strict Linearizability & No & N/A & Paxos Leases \\
+\textbf{CockroachDB} \cite{cockroachdb2020} & No (Multi-Region) & Serializable (Raft) & No & N/A & Range Leases \\
+\textbf{etcd} \cite{etcd2020} & No (Cluster LAN) & Linearizable (Raft) & No & N/A & N/A \\
+\textbf{Caribou} \cite{activekv2018} & No (Storage Cluster) & Strong / Sequential & Yes (FPGA Offload) & Hardware Enforced & N/A \\
+\textbf{SmartKV (Base)} \cite{smartkv2025} & Yes (3-Tier) & Bounded Linearizable & Yes (Server-side) & None (Starvation) & None (Thrashing) \\
+\midrule
+\textbf{Proposed Extended System} & \textbf{Yes (Adaptive)} & \textbf{Bounded Linearizable} & \textbf{Yes (Guarded)} & \textbf{Token-Bucket / Quota} & \textbf{Hysteresis Filter} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Research Gaps Identified in Base SmartKV}
+\label{sec:research_gaps}
+
+While SmartKV represents a major advance in multi-objective continuum storage, our detailed evaluation reveals five structural limitations:
+\begin{enumerate}
+    \item \textbf{G1: Static Epoch Optimization Lag:} Re-evaluates placement only every 20--30 seconds, causing $>300$\,ms latency spikes during sudden flash crowds.
+    \item \textbf{G2: Unconstrained Active KV CPU Execution:} Server-side computations run inside storage thread pools without CPU quotas, starving standard GET/PUT operations.
+    \item \textbf{G3: Edge Capacity Blocking:} Greedy knapsack allocation permanently locks out newly popular keys once edge RAM reaches capacity.
+    \item \textbf{G4: Migration Thrashing:} Workload oscillations between adjacent regions trigger repeated ping-pong WAN migrations, ballooning egress costs.
+    \item \textbf{G5: Undifferentiated SLA Optimization:} Optimizes a monolithic cost function, failing to guarantee sub-10\,ms deadlines for mission-critical keys.
+\end{enumerate}
+
+Table~\ref{tab:gaps_mapping} outlines how our proposed extensions resolve each identified gap.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Systemic research gaps identified in base SmartKV and proposed solutions.}
+\label{tab:gaps_mapping}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{p{1.0cm} p{3.4cm} p{5.2cm} p{5.2cm}}
+\toprule
+\textbf{No.} & \textbf{Vulnerability / Gap} & \textbf{Operational Impact in Base SmartKV} & \textbf{Proposed Solution in This Project} \\
+\midrule
+\textbf{G1} & Static Optimization Horizon & 20s fixed batch window; flash crowds cause request queue buildup ($>300$\,ms). & \textbf{Adaptive Event Burst Detector:} EWMA velocity tracking with sub-0.2s re-optimization. \\
+\textbf{G2} & Unconstrained Active KV & UDFs share thread pool without CPU quotas, starving standard GET/PUT queries. & \textbf{Active KV Resource Guard:} Token-bucket admission limiter and 50\,ms CPU execution quota. \\
+\textbf{G3} & Greedy Edge Memory Allocation & Sequential greedy filling permanently blocks new high-frequency keys when RAM is full. & \textbf{Marginal Utility Knapsack Eviction:} Value-density eviction cascading cold keys to higher tiers. \\
+\textbf{G4} & Migration Thrashing & Cyclic regional traffic shifts trigger repeated WAN migrations, multiplying egress costs. & \textbf{Anti-Thrashing Hysteresis Filter:} Exponential decay affinity scoring penalizing rapid shifts. \\
+\textbf{G5} & Monolithic SLA Optimization & Single-objective optimization fails to provide sub-10ms guarantees for critical keys. & \textbf{Multi-Tier SLA Utility Manager:} Differentiated weighted optimization across critical, interactive, and batch tiers. \\
+\bottomrule
+\end{tabular}}
+\end{table}

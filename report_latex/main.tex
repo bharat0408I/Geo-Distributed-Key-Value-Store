@@ -1,0 +1,96 @@
+%%
+%% Main LaTeX file for the Minor Project Report
+%% Department of Computer Science & Engineering, Vasavi College of Engineering
+%%
+\documentclass[a4paper, 12pt, oneside]{book}
+
+% Core Packages
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{graphicx, multirow, fancyhdr}
+\usepackage{enumitem}
+\usepackage{mathptmx, anyfontsize, setspace}
+\usepackage{url}
+\usepackage[top=1in, bottom=1in, left=1.25in, right=1in, includefoot]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{microtype}
+\usepackage{hyperref}
+\input{preamble}
+
+\begin{document}
+% Typography and Spacing Parameters
+\setstretch{1.18}
+\emergencystretch=2.5em
+\tolerance=2500
+\hbadness=2500
+\hfuzz=1pt
+\vfuzz=1pt
+
+% Float and Paragraph Tuning for Strict Page Budget (Matching Rafooz: zero indent, clean spacing)
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt plus 1.5pt minus 1pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{6pt plus 1pt minus 1pt}
+\setlength{\belowcaptionskip}{4pt plus 1pt minus 1pt}
+
+% Project Metadata
+\ttitle{ADAPTIVE AND RESOURCE-GUARDED KEY-VALUE STORAGE FOR THE COMPUTING CONTINUUM}
+\nname{BANENDAR GUMMADI} \rregisternumber{1602-23-735-134}
+\nnamei{SAI BHARADHWAJ VANGA} \rregisternumberi{1602-23-735-169}
+\sspecialization{Computer Science \& Engineering}
+\eemblem{figures/vlogo.png}
+\ddept{Computer Science \& Engineering}
+\ccollege{Vasavi College of Engineering (Autonomous)}
+\aaddresslinei{Accredited by NAAC with 'A++' Grade}
+\aaddresslineii{Ibrahimbagh, Hyderabad-500 031}
+\ddate{May 2026}
+\gguide{Mr. B. Uma Mahesh Babu}
+\gguidecse{Dr. M. Sunitha Reddy}
+\hhod{Dr. T. Adilakshmi}
+\hhodece{Dr. E. Sreenivasa Rao}
+
+% Frontmatter Pages (Each strictly 1 page, unnumbered)
+\input{titlepage}
+\input{declaration}
+\input{certificate}
+\input{acknowledgment}
+\input{abstract}
+
+% Table of Contents, List of Tables, List of Figures (Roman numerals)
+\newpage
+\pagenumbering{roman}
+\begin{spacing}{1.0}
+\tableofcontents
+\end{spacing}
+\newpage
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\listoftables
+\newpage
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\listoffigures
+
+\newpage
+\pagenumbering{arabic}
+
+% Chapters
+\input{chapters/chapter_1}
+\input{chapters/chapter_2}
+\input{chapters/chapter_3}
+\input{chapters/chapter_4}
+\input{chapters/chapter_5}
+\input{chapters/chapter_6}
+\input{chapters/chapter_7}
+
+% References
+\input{references}
+
+% Appendix
+\input{chapters/appendix}
+
+\end{document}
